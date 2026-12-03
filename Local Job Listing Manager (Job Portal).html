@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Local Job Listing Manager</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f2f5f2;--sf:#fff;--ink:#16222a;--mute:#5b6a72;--line:#d3dcd7;--brand:#0e6b5a;--on:#fff;--sun:#f3b52f;--onsun:#3a2a00;--bad:#b3261e;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1715;--sf:#16231f;--ink:#e8f0ec;--mute:#9fb0a8;--line:#2a3b35;--brand:#3fbfa6;--on:#06201a;--bad:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1715;--sf:#16231f;--ink:#e8f0ec;--mute:#9fb0a8;--line:#2a3b35;--brand:#3fbfa6;--on:#06201a;--bad:#ff8a80;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Bricolage Grotesque",system-ui,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:16px 14px 48px}
+.top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.brand{font-weight:800;font-size:1.3rem;letter-spacing:-.01em}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+button,select,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.btn{border:0;border-radius:10px;padding:9px 15px;font-weight:600;background:var(--brand);color:var(--on)}
+.g{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.g[aria-current="page"]{border-color:var(--brand);color:var(--brand)}
+.sm{padding:5px 10px;font-size:.88rem;border-radius:8px}.w{color:var(--bad);border-color:var(--bad)}
+h1{font-size:clamp(1.6rem,5vw,2.3rem);margin:6px 0 4px;line-height:1.1;font-weight:800}h2{margin:0 0 8px;font-size:1.25rem}h3{margin:14px 0 6px}
+.mute{color:var(--mute)}.panel{background:var(--sf);border:1.5px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}.narrow{max-width:440px;margin:24px auto}
+label{display:block;font-weight:600;font-size:.9rem;margin:10px 0 4px}
+input,select,textarea{width:100%;background:var(--sf);border:1.5px solid var(--line);border-radius:10px;padding:9px 11px}textarea{min-height:80px}
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.job{background:var(--sf);border:1.5px solid var(--line);border-left:6px solid var(--brand);border-radius:12px;padding:13px 15px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.pay{font-weight:800;background:var(--sun);color:var(--onsun);padding:2px 10px;border-radius:99px;font-size:.9rem;white-space:nowrap}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.tag{font-size:.8rem;border:1.5px solid var(--line);border-radius:99px;padding:0 9px;color:var(--mute)}.on{border-color:var(--brand);color:var(--brand);font-weight:600}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.stats{display:flex;gap:20px;flex-wrap:wrap;margin:6px 0 14px;padding:10px 0;border-block:1.5px solid var(--line)}.stats b{font-size:1.5rem;margin-right:5px}
+.empty{padding:28px;text-align:center;color:var(--mute);border:1.5px dashed var(--line);border-radius:12px}
+.err{color:var(--bad);min-height:1.2em;margin:8px 0 0}.hint{font-size:.85rem;color:var(--mute);margin-top:12px}
+table{width:100%;border-collapse:collapse;font-size:.92rem}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}.sc{overflow-x:auto}
+dialog{width:min(600px,calc(100% - 20px));max-height:90vh;overflow:auto;border:0;border-radius:16px;padding:18px;background:var(--sf);color:var(--ink)}dialog::backdrop{background:rgba(0,0,0,.5)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><span class="brand">Local Job Listing Manager</span><nav id="nav"></nav></div>
+  <main id="app"></main>
+</div>
+<dialog id="dlg"></dialog>
+<script>
+(function(){
+const K='ljp.v2',$=s=>document.querySelector(s);
+const TYPES=['Full-time','Part-time'],MODES=['On-site','Work from home'],EXPS=['Fresher','1-3 years','3+ years'],ST=['Applied','Under Review','Shortlisted','Rejected','Selected'];
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const day=n=>new Date(Date.now()+n*864e5).toISOString().slice(0,10);
+let S,ui={view:'auth',mode:'login',err:'',q:'',cat:'all',type:'all',wm:'all',sal:'',exp:'all',near:false,edit:null,arm:''};
+
+function seed(){
+  const j=(i,t,c,cat,city,area,pin,type,mode,sal,exp,sk,q,d)=>({id:'j'+i,emp:'e1',title:t,company:c,category:cat,city,area,pin,type,mode,sal,exp,skills:sk,qual:q,desc:d,last:day(30),status:'approved',posted:day(-i),reports:0});
+  return {me:null,cats:['IT & Software','Retail','Healthcare','Education','Delivery','Hospitality'],apps:[],notes:[],
+  users:[{id:'a1',role:'admin',name:'Admin',email:'admin@jobs.test',pass:'admin123'},
+   {id:'e1',role:'employer',name:'Meena R',email:'employer@demo.test',pass:'demo123',company:'Sri Murugan Traders',city:'Tiruttani',area:'631209'},
+   {id:'s1',role:'seeker',name:'Demo Seeker',email:'seeker@demo.test',pass:'demo123',phone:'9876543210',edu:'B.E CSE',skills:'HTML, CSS, Excel',city:'Tiruttani',area:'631209'}],
+  jobs:[j(1,'Billing Assistant','Sri Murugan Traders','Retail','Tiruttani','Bus Stand Road','631209','Full-time','On-site',14000,'Fresher','Excel, Billing','Any degree','Billing, stock entry and customer help. 9 am to 8 pm.'),
+   j(2,'Junior Web Developer','Pixel Print Studio','IT & Software','Thiruvallur','Main Road','602001','Full-time','Work from home',20000,'1-3 years','HTML, CSS, JavaScript','B.E/B.Sc CS','Build and update small business websites.'),
+   j(3,'Delivery Partner','FreshBasket','Delivery','Tiruttani','Market Street','631209','Part-time','On-site',11000,'Fresher','Two-wheeler','Licence needed','Evening deliveries within 5 km.'),
+   j(4,'Front Desk Executive','CareWell Clinic','Healthcare','Thiruvallur','Hospital Road','602001','Full-time','On-site',17000,'Fresher','Tamil, English, Computer','Any degree','Appointments, records and phone calls.'),
+   j(5,'Maths Tutor','BrightPath Tuitions','Education','Avadi','Ambattur Road','600054','Part-time','On-site',9000,'1-3 years','Maths, Teaching','B.Sc/B.E','Evening batches for grades 8 to 10.')]};
+}
+function load(){try{const r=JSON.parse(localStorage.getItem(K));if(r&&r.users)return r}catch(e){}return seed()}
+function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
+const me=()=>S.users.find(u=>u.id===S.me);
+const note=(uid,t)=>S.notes.unshift({id:'n'+Date.now()+Math.random(),uid,t,d:new Date().toISOString(),read:false});
+const commit=()=>{save();draw()};
+const inr=n=>n?'₹'+Number(n).toLocaleString('en-IN')+'/mo':'Pay not stated';
+const fld=(n,l,v,t,r)=>'<label>'+l+'<input name="'+n+'" type="'+(t||'text')+'" value="'+esc(v)+'"'+(r?' required':'')+'></label>';
+const sel=(n,l,o,v,id)=>'<label>'+l+'<select name="'+n+'"'+(id?' id="'+id+'"':'')+'>'+o.map(x=>'<option'+(x===v?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select></label>';
+function armed(k){if(ui.arm===k){ui.arm='';return true}ui.arm=k;draw();setTimeout(()=>{if(ui.arm===k){ui.arm='';draw()}},3000);return false}
+const jobApps=id=>S.apps.filter(a=>a.job===id);
+
+function nav(u){
+  const it=u.role==='seeker'?[['jobs','Jobs'],['saved','Saved'],['apps','Applications'],['alerts','Alerts ('+S.notes.filter(n=>n.uid===u.id&&!n.read).length+')'],['profile','Profile']]
+   :u.role==='employer'?[['dash','Dashboard'],['post','Post a job'],['profile','Company']]
+   :[['dash','Overview'],['pend','Approvals'],['cats','Categories']];
+  return it.map(x=>'<button class="btn g sm" data-a="go" data-v="'+x[0]+'"'+(ui.view===x[0]?' aria-current="page"':'')+'>'+x[1]+'</button>').join('')+'<button class="btn g sm" data-a="out">Log out</button>';
+}
+function draw(){
+  const u=me();
+  $('#nav').innerHTML=u?nav(u):'';
+  $('#app').innerHTML=!u?auth():u.role==='seeker'?seeker(u):u.role==='employer'?emp(u):admin(u);
+}
+
+function auth(){
+  const m=ui.mode,t={login:'Log in',register:'Create an account',forgot:'Reset password'}[m];
+  let h='<section class="panel narrow"><h2>'+t+'</h2><form data-f="'+m+'">';
+  if(m==='register')h+=fld('name','Full name','','',1);
+  h+=fld('email','Email','','email',1)+fld('pass',m==='forgot'?'New password':'Password','','password',1);
+  if(m==='register')h+=sel('role','I am a',['Job seeker','Employer'])+fld('company','Company name (employers only)','');
+  h+='<p class="err">'+esc(ui.err)+'</p><button class="btn" style="width:100%">'+t+'</button></form><div class="acts">';
+  if(m!=='login')h+='<button class="btn g sm" data-a="mode" data-v="login">Log in</button>';
+  if(m!=='register')h+='<button class="btn g sm" data-a="mode" data-v="register">Register</button>';
+  if(m==='login')h+='<button class="btn g sm" data-a="mode" data-v="forgot">Forgot password</button>';
+  return h+'</div><p class="hint">Demo logins: seeker@demo.test / demo123, employer@demo.test / demo123, admin@jobs.test / admin123</p></section>';
+}
+
+function match(j,u){
+  const q=ui.q.toLowerCase();
+  if(q&&(j.title+' '+j.company+' '+j.skills+' '+j.city+' '+j.area+' '+j.pin).toLowerCase().indexOf(q)<0)return 0;
+  if(ui.cat!=='all'&&j.category!==ui.cat)return 0;
+  if(ui.type!=='all'&&j.type!==ui.type)return 0;
+  if(ui.wm!=='all'&&j.mode!==ui.wm)return 0;
+  if(ui.exp!=='all'&&j.exp!==ui.exp)return 0;
+  if(ui.sal&&(j.sal||0)<+ui.sal)return 0;
+  if(ui.near&&u.city&&j.city.toLowerCase()!==u.city.toLowerCase())return 0;
+  return 1;
+}
+const fit=(j,u)=>(u.skills||'').toLowerCase().split(',').some(s=>s.trim()&&j.skills.toLowerCase().indexOf(s.trim())>-1);
+const live=()=>S.jobs.filter(j=>j.status==='approved'&&j.last>=day(0));
+function card(j,u){
+  const ap=S.apps.find(a=>a.job===j.id&&a.user===u.id);
+  return '<div class="job"><div class="row"><div><b>'+esc(j.title)+'</b><div class="mute">'+esc(j.company)+', '+esc(j.area)+', '+esc(j.city)+' '+esc(j.pin)+'</div></div><span class="pay">'+inr(j.sal)+'</span></div><div class="tags"><span class="tag on">'+j.type+'</span><span class="tag">'+j.mode+'</span><span class="tag">'+esc(j.category)+'</span>'+(fit(j,u)?'<span class="tag on">Matches your skills</span>':'')+(ap?'<span class="tag on">'+ap.status+'</span>':'')+'</div><div class="acts"><button class="btn sm" data-a="view" data-id="'+j.id+'">View details</button></div></div>';
+}
+function results(u){
+  const r=live().filter(j=>match(j,u)).sort((a,b)=>fit(b,u)-fit(a,u)||b.posted.localeCompare(a.posted));
+  return r.length?r.map(j=>card(j,u)).join(''):'<div class="empty">No jobs match. Clear the search or change a filter.</div>';
+}
+function seeker(u){
+  const v=ui.view;
+  if(v==='saved'){const r=live().filter(j=>(u.saved||[]).includes(j.id));return '<h1>Saved jobs</h1>'+(r.length?r.map(j=>card(j,u)).join(''):'<div class="empty">Nothing saved yet. Open a job and tap Save job.</div>')}
+  if(v==='apps'){const r=S.apps.filter(a=>a.user===u.id);return '<h1>My applications</h1>'+(r.length?r.map(a=>{const j=S.jobs.find(x=>x.id===a.job)||{title:'Removed job',company:''};return '<div class="job"><div class="row"><div><b>'+esc(j.title)+'</b><div class="mute">'+esc(j.company)+', applied '+a.date+'</div></div><span class="tag on">'+a.status+'</span></div></div>'}).join(''):'<div class="empty">You have not applied to any job yet.</div>')}
+  if(v==='alerts'){const r=S.notes.filter(n=>n.uid===u.id);r.forEach(n=>n.read=true);save();return '<h1>Alerts</h1>'+(r.length?r.map(n=>'<div class="job"><div>'+esc(n.t)+'</div><div class="mute">'+n.d.slice(0,10)+'</div></div>').join(''):'<div class="empty">No alerts yet.</div>')}
+  if(v==='profile')return profile(u);
+  return '<h1>Find work near you</h1><div class="panel"><div class="g2"><label>Search<input id="q" type="search" value="'+esc(ui.q)+'" placeholder="Title, company, skill or pincode"></label>'+
+   sel('','Category',['all'].concat(S.cats),ui.cat,'f-cat')+sel('','Job type',['all'].concat(TYPES),ui.type,'f-type')+sel('','Work mode',['all'].concat(MODES),ui.wm,'f-wm')+sel('','Experience',['all'].concat(EXPS),ui.exp,'f-exp')+
+   '<label>Minimum pay (₹)<input id="f-sal" type="number" min="0" step="1000" value="'+esc(ui.sal)+'"></label></div><label style="display:flex;gap:8px;align-items:center"><input id="f-near" type="checkbox" style="width:auto"'+(ui.near?' checked':'')+'>Only jobs in my city'+(u.city?' ('+esc(u.city)+')':' (set it in Profile)')+'</label></div><div id="res">'+results(u)+'</div>';
+}
+function profile(u){
+  const e=u.role==='employer';
+  return '<h1>'+(e?'Company profile':'My profile')+'</h1><form class="panel" data-f="profile">'+fld('name','Name',u.name,'',1)+(e?fld('company','Company name',u.company,'',1):fld('phone','Phone',u.phone)+fld('edu','Education',u.edu)+fld('skills','Skills (comma separated)',u.skills))+
+   '<div class="g2">'+fld('city','Preferred city',u.city)+fld('area','Area or pincode',u.area)+'</div><p class="err" style="color:var(--brand)">'+esc(ui.err)+'</p><button class="btn">Save profile</button></form>';
+}
+function detail(j,u){
+  const ap=S.apps.find(a=>a.job===j.id&&a.user===u.id),sv=(u.saved||[]).includes(j.id);
+  return '<h2>'+esc(j.title)+'</h2><div class="mute">'+esc(j.company)+', '+esc(j.area)+', '+esc(j.city)+' '+esc(j.pin)+'</div><div class="tags"><span class="pay">'+inr(j.sal)+'</span><span class="tag on">'+j.type+'</span><span class="tag">'+j.mode+'</span><span class="tag">'+esc(j.category)+'</span></div>'+
+   '<p>'+esc(j.desc)+'</p><table><tr><th>Skills</th><td>'+esc(j.skills)+'</td></tr><tr><th>Qualification</th><td>'+esc(j.qual)+'</td></tr><tr><th>Experience</th><td>'+j.exp+'</td></tr><tr><th>Last date</th><td>'+j.last+'</td></tr></table>'+
+   '<div class="acts"><button class="btn" data-a="apply" data-id="'+j.id+'"'+(ap?' disabled':'')+'>'+(ap?'Applied':'Apply now')+'</button><button class="btn g" data-a="sv" data-id="'+j.id+'">'+(sv?'Unsave':'Save job')+'</button><button class="btn g w" data-a="rep" data-id="'+j.id+'">Report fake job</button><button class="btn g" data-a="x">Close</button></div>';
+}
+function applyForm(j,u){
+  return '<h2>Apply: '+esc(j.title)+'</h2><form data-f="apply" data-id="'+j.id+'">'+fld('name','Full name',u.name,'',1)+fld('phone','Phone',u.phone,'tel',1)+fld('edu','Educational qualification',u.edu,'',1)+'<label>Resume (PDF, up to 2 MB)<input name="resume" type="file" accept=".pdf,application/pdf" required></label><p class="err" id="aerr"></p><div class="acts"><button class="btn">Submit application</button><button type="button" class="btn g" data-a="x">Cancel</button></div></form>';
+}
+
+function jobForm(j){
+  j=j||{};
+  return '<form class="panel" data-f="post">'+fld('title','Job title',j.title,'',1)+'<div class="g2">'+sel('category','Category',S.cats,j.category)+sel('type','Job type',TYPES,j.type)+sel('mode','Work mode',MODES,j.mode)+sel('exp','Experience',EXPS,j.exp)+'</div><div class="g2">'+fld('city','City',j.city,'',1)+fld('area','Area',j.area,'',1)+fld('pin','Pincode',j.pin,'',1)+fld('sal','Pay per month (₹)',j.sal,'number')+'</div>'+fld('skills','Required skills',j.skills,'',1)+fld('qual','Qualification',j.qual,'',1)+fld('last','Last date to apply',j.last||day(30),'date',1)+'<label>Description<textarea name="desc" required>'+esc(j.desc)+'</textarea></label><p class="err">'+esc(ui.err)+'</p><button class="btn">'+(ui.edit?'Save changes':'Submit for approval')+'</button></form>';
+}
+function emp(u){
+  if(ui.view==='profile')return profile(u);
+  if(ui.view==='post')return '<h1>'+(ui.edit?'Edit job':'Post a job')+'</h1><p class="mute">New and edited jobs go live after admin approval.</p>'+jobForm(ui.edit&&S.jobs.find(j=>j.id===ui.edit));
+  const mine=S.jobs.filter(j=>j.emp===u.id),all=mine.reduce((n,j)=>n+jobApps(j.id).length,0);
+  return '<h1>Dashboard</h1><div class="stats"><div><b>'+mine.length+'</b>jobs</div><div><b>'+mine.filter(j=>j.status==='approved').length+'</b>live</div><div><b>'+mine.filter(j=>j.status==='pending').length+'</b>awaiting approval</div><div><b>'+all+'</b>applicants</div></div>'+
+   (mine.length?mine.map(j=>{const as=jobApps(j.id);return '<div class="job"><div class="row"><div><b>'+esc(j.title)+'</b><div class="mute">'+esc(j.area)+', '+esc(j.city)+', last date '+j.last+'</div></div><span class="tag on">'+j.status+'</span></div><div class="acts"><button class="btn g sm" data-a="edit" data-id="'+j.id+'">Edit</button><button class="btn g sm w" data-a="del" data-id="'+j.id+'">'+(ui.arm==='d'+j.id?'Tap again to delete':'Delete')+'</button></div>'+
+    '<details><summary>'+as.length+' applicant'+(as.length===1?'':'s')+'</summary>'+(as.length?'<div class="sc"><table>'+as.map(a=>'<tr><td>'+esc(a.name)+'<br><span class="mute">'+esc(a.phone)+'</span></td><td>'+esc(a.edu)+'<br><span class="mute">Resume: '+esc(a.resume)+'</span></td><td><select data-a="st" data-id="'+a.id+'">'+ST.map(s=>'<option'+(s===a.status?' selected':'')+'>'+s+'</option>').join('')+'</select></td></tr>').join('')+'</table></div>':'<p class="mute">No applicants yet.</p>')+'</details></div>'}).join(''):'<div class="empty">No jobs yet. Use Post a job to add one.</div>');
+}
+function admin(u){
+  if(ui.view==='cats')return '<h1>Categories</h1><form class="panel" data-f="cat"><div class="g2">'+fld('cat','New category','','',1)+'</div><button class="btn">Add category</button></form><div class="panel">'+S.cats.map(c=>'<div class="row" style="padding:5px 0"><span>'+esc(c)+'</span><button class="btn g sm w" data-a="rmcat" data-id="'+esc(c)+'">'+(ui.arm==='c'+c?'Tap again':'Remove')+'</button></div>').join('')+'</div>';
+  if(ui.view==='pend'){
+    const p=S.jobs.filter(j=>j.status==='pending'),l=S.jobs.filter(j=>j.status==='approved');
+    return '<h1>Approvals</h1>'+(p.length?p.map(j=>'<div class="job"><b>'+esc(j.title)+'</b><div class="mute">'+esc(j.company)+', '+esc(j.city)+'. '+esc(j.desc)+'</div><div class="acts"><button class="btn sm" data-a="ok" data-id="'+j.id+'">Approve</button><button class="btn g sm w" data-a="no" data-id="'+j.id+'">Reject</button></div></div>').join(''):'<div class="empty">No jobs waiting for approval.</div>')+
+     '<h3>Live listings</h3>'+l.map(j=>'<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>'+esc(j.title)+' <span class="mute">('+j.reports+' reports)</span></span><button class="btn g sm w" data-a="rmjob" data-id="'+j.id+'">'+(ui.arm==='r'+j.id?'Tap again':'Remove')+'</button></div>').join('');
+  }
+  const us=S.users,cnt=r=>us.filter(x=>x.role===r).length;
+  return '<h1>Overview</h1><div class="stats"><div><b>'+cnt('seeker')+'</b>job seekers</div><div><b>'+cnt('employer')+'</b>employers</div><div><b>'+S.jobs.length+'</b>jobs</div><div><b>'+S.apps.length+'</b>applications</div></div>'+
+   '<div class="panel"><h2>Report</h2><p>Applications by status: '+ST.map(s=>s+' '+S.apps.filter(a=>a.status===s).length).join(', ')+'.</p><p>Reported jobs: '+(S.jobs.filter(j=>j.reports).map(j=>esc(j.title)+' ('+j.reports+')').join(', ')||'none')+'.</p></div>'+
+   '<div class="panel sc"><h2>Users</h2><table><tr><th>Name</th><th>Role</th><th>Email</th></tr>'+us.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+x.role+'</td><td>'+esc(x.email)+'</td></tr>').join('')+'</table></div>';
+}
+
+const open=h=>{const d=$('#dlg');d.innerHTML=h;if(!d.open)d.showModal()};
+const close=()=>{const d=$('#dlg');if(d.open)d.close()};
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a]');if(!b||b.tagName==='SELECT')return;
+  const a=b.dataset.a,id=b.dataset.id,u=me(),j=S.jobs.find(x=>x.id===id);ui.err='';
+  if(a==='go'){ui.view=b.dataset.v;ui.edit=null;draw()}
+  else if(a==='mode'){ui.mode=b.dataset.v;draw()}
+  else if(a==='out'){S.me=null;ui.view='auth';ui.mode='login';commit()}
+  else if(a==='x')close();
+  else if(a==='view')open(detail(j,u));
+  else if(a==='apply')open(applyForm(j,u));
+  else if(a==='sv'){u.saved=u.saved||[];const i=u.saved.indexOf(id);i>-1?u.saved.splice(i,1):u.saved.push(id);save();open(detail(j,u));draw()}
+  else if(a==='rep'){j.reports++;commit();close();alert('Thanks. The admin will review this listing.')}
+  else if(a==='edit'){ui.edit=id;ui.view='post';draw()}
+  else if(a==='del'){if(armed('d'+id)){S.jobs=S.jobs.filter(x=>x.id!==id);S.apps=S.apps.filter(x=>x.job!==id);commit()}}
+  else if(a==='ok'){j.status='approved';note(j.emp,'Your job "'+j.title+'" was approved and is now live.');S.users.filter(x=>x.role==='seeker'&&x.city&&x.city.toLowerCase()===j.city.toLowerCase()).forEach(x=>note(x.id,'New job in '+j.city+': '+j.title+' at '+j.company));commit()}
+  else if(a==='no'){j.status='rejected';note(j.emp,'Your job "'+j.title+'" was rejected by the admin.');commit()}
+  else if(a==='rmjob'){if(armed('r'+id)){S.jobs=S.jobs.filter(x=>x.id!==id);commit()}}
+  else if(a==='rmcat'){if(armed('c'+id)){S.cats=S.cats.filter(x=>x!==id);commit()}}
+});
+document.addEventListener('change',e=>{
+  const t=e.target,u=me();
+  if(t.dataset.a==='st'){const a=S.apps.find(x=>x.id===t.dataset.id);a.status=t.value;const j=S.jobs.find(x=>x.id===a.job);note(a.user,'Your application for "'+j.title+'" is now: '+a.status);save();return}
+  const m={'f-cat':'cat','f-type':'type','f-wm':'wm','f-exp':'exp','f-sal':'sal'}[t.id];
+  if(m){ui[m]=t.value;draw()}else if(t.id==='f-near'){ui.near=t.checked;draw()}
+});
+document.addEventListener('input',e=>{if(e.target.id==='q'){ui.q=e.target.value;$('#res').innerHTML=results(me())}});
+
+document.addEventListener('submit',e=>{
+  e.preventDefault();
+  const f=e.target,k=f.dataset.f,d=Object.fromEntries(new FormData(f)),u=me();ui.err='';
+  if(k==='login'){
+    const x=S.users.find(v=>v.email===d.email.trim().toLowerCase()&&v.pass===d.pass);
+    if(!x){ui.err='Email or password is wrong.';return draw()}
+    S.me=x.id;ui.view=x.role==='seeker'?'jobs':'dash';commit();
+  }else if(k==='register'){
+    const em=d.email.trim().toLowerCase(),role=d.role==='Employer'?'employer':'seeker';
+    if(S.users.some(v=>v.email===em)){ui.err='That email is already registered.';return draw()}
+    if(role==='employer'&&!d.company.trim()){ui.err='Enter your company name.';return draw()}
+    const x={id:'u'+Date.now(),role,name:d.name.trim(),email:em,pass:d.pass,company:d.company.trim()};
+    S.users.push(x);S.me=x.id;ui.view=role==='seeker'?'profile':'dash';commit();
+  }else if(k==='forgot'){
+    const x=S.users.find(v=>v.email===d.email.trim().toLowerCase());
+    if(!x){ui.err='No account uses that email.';return draw()}
+    x.pass=d.pass;ui.mode='login';ui.err='Password updated. Log in with the new one.';commit();
+  }else if(k==='profile'){
+    Object.assign(u,d);ui.err='Saved.';commit();
+  }else if(k==='post'){
+    const row={title:d.title.trim(),category:d.category,type:d.type,mode:d.mode,exp:d.exp,city:d.city.trim(),area:d.area.trim(),pin:d.pin.trim(),sal:+d.sal||null,skills:d.skills.trim(),qual:d.qual.trim(),last:d.last,desc:d.desc.trim()};
+    if(ui.edit)Object.assign(S.jobs.find(x=>x.id===ui.edit),row,{status:'pending'});
+    else S.jobs.unshift(Object.assign({id:'j'+Date.now(),emp:u.id,company:u.company||u.name,posted:day(0),reports:0,status:'pending'},row));
+    ui.edit=null;ui.view='dash';commit();
+  }else if(k==='cat'){
+    const c=d.cat.trim();if(c&&!S.cats.includes(c))S.cats.push(c);commit();
+  }else if(k==='apply'){
+    const file=f.elements.resume.files[0];
+    if(!file||!/\.pdf$/i.test(file.name)){$('#aerr').textContent='Upload a PDF file.';return}
+    if(file.size>2*1024*1024){$('#aerr').textContent='The PDF must be under 2 MB.';return}
+    const j=S.jobs.find(x=>x.id===f.dataset.id);
+    S.apps.push({id:'p'+Date.now(),job:j.id,user:u.id,name:d.name,phone:d.phone,edu:d.edu,resume:file.name,status:'Applied',date:day(0)});
+    note(u.id,'Application submitted for "'+j.title+'" at '+j.company+'.');note(j.emp,u.name+' applied for "'+j.title+'".');
+    close();ui.view='apps';commit();
+  }
+});
+
+S=load();
+const m=me();ui.view=m?(m.role==='seeker'?'jobs':'dash'):'auth';
+draw();
+})();
+</script>
+</body>
+</html>
